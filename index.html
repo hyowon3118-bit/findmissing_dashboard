@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>실종경보 발령·해제 현황 대시보드</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/moonspam/NanumSquare@2.0/nanumsquare.css">
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<style>
+:root { --color-fg:#1A1A1A; --color-bg:#FFFFFF; --color-panel:#FFFFFF; --color-border-line:#D9D9D9; --color-fg-muted:#8D8D8D;
+  --cds-text-secondary:#595959; --cds-chart-axis:#8D8D8D; --cds-chart-grid:#E8E8E8; --cds-chart-reference:#8D8D8D; --color-warn:#C00000; }
+html, body { margin:0; background:var(--color-bg); }
+body { max-width:1180px; margin:0 auto; padding:32px 24px 56px; }
+.dash-select { font:inherit; font-size:12px; padding:5px 8px; border:1px solid #10253F; background:#fff; color:#10253F; border-radius:0; }
+.dash-skeleton { color:#BFBFBF; }
+.fm-foot { margin-top:32px; font-size:11px; color:#8D8D8D; border-top:1px solid #D9D9D9; padding-top:10px; }
+</style>
+</head>
+<body>
+<style>
+.fm { --fm-navy:#10253F; --fm-red:#C00000; --fm-gray:#8D8D8D; --fm-line:#D9D9D9;
+  font-family:'NanumSquare','NanumSquareOTF','Pretendard','Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+  color:var(--color-fg); display:flex; flex-direction:column; gap:28px; letter-spacing:-0.01em; }
+.fm h1.fm-title { font-family:inherit; font-weight:800; font-size:24px; margin:0; line-height:1.3; color:var(--fm-navy); }
+.fm h2 { font-size:16px; font-weight:800; margin:0 0 4px; color:var(--fm-navy); }
+.fm h2 .no { color:var(--fm-red); margin-right:6px; font-variant-numeric:tabular-nums; }
+.fm h3 { font-size:13px; font-weight:700; margin:0 0 6px; }
+.fm p { margin:0; }
+.fm .fm-lede { font-size:14px; line-height:1.6; margin-top:8px; max-width:62em; }
+.fm .fm-lede b { color:var(--fm-red); font-variant-numeric:tabular-nums; }
+.fm .fm-muted { color:var(--fm-gray); font-size:12px; line-height:1.5; }
+.fm .fm-src { color:var(--fm-gray); font-size:11px; font-style:italic; margin-top:6px; }
+.fm header { border-top:4px solid var(--fm-navy); padding-top:12px; }
+.fm .fm-card { min-width:0; }
+.fm section.fm-card, .fm section#who { border-top:1px solid var(--fm-line); padding-top:16px; }
+.fm .fm-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); border-top:1px solid var(--fm-navy); border-bottom:1px solid var(--fm-navy); }
+.fm .fm-kpis .fm-card { padding:10px 12px; }
+.fm .fm-kpis .fm-card + .fm-card { border-left:1px solid var(--fm-line); }
+.fm .fm-kpi-label { color:var(--color-fg); font-size:12px; font-weight:700; }
+.fm .fm-kpi-val { font-family:inherit; font-weight:800; font-size:26px; font-variant-numeric:tabular-nums; display:inline-block; min-width:2ch; color:var(--fm-navy); }
+.fm .fm-kpi-unit { color:var(--fm-gray); margin-left:2px; font-size:12px; }
+.fm .fm-controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0 12px; }
+.fm .fm-seg { display:inline-flex; flex-wrap:wrap; border:1px solid var(--fm-navy); }
+.fm .fm-seg button { font:inherit; font-size:12px; padding:5px 12px; border:0; background:transparent; color:var(--fm-navy); cursor:pointer; }
+.fm .fm-seg button + button { border-left:1px solid var(--fm-navy); }
+.fm .fm-seg button.on { background:var(--fm-navy); color:#fff; }
+.fm .fm-grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:24px; }
+.fm .fm-chart { min-height:220px; position:relative; }
+.fm .fm-chart svg { display:block; width:100%; overflow:visible; }
+.fm .fm-chart text, .fm .tl text { fill:var(--cds-text-secondary); font-size:11px; font-family:inherit; }
+.fm .fm-tip { position:absolute; pointer-events:none; background:var(--color-bg); border:1px solid var(--fm-navy); padding:6px 9px; font-size:12px; line-height:1.45; white-space:nowrap; z-index:5; opacity:0; }
+.fm .fm-legend { display:flex; flex-wrap:wrap; gap:12px; font-size:12px; color:var(--color-fg); margin-bottom:4px; }
+.fm .fm-legend i { display:inline-block; width:10px; height:10px; margin-right:5px; vertical-align:-1px; }
+.fm table.fm-table { width:100%; border-collapse:collapse; font-size:12px; font-variant-numeric:tabular-nums; margin-top:12px; }
+.fm .fm-table th, .fm .fm-table td { text-align:right; padding:5px 8px; border-bottom:1px solid var(--fm-line); }
+.fm .fm-table th:first-child, .fm .fm-table td:first-child { text-align:left; }
+.fm .fm-table th { background:var(--fm-navy); color:#fff; font-weight:700; border-bottom:0; }
+.fm details { border-top:1px solid var(--fm-line); padding-top:12px; }
+.fm details summary { cursor:pointer; font-weight:700; font-size:13px; color:var(--fm-navy); }
+.fm details ul { margin:8px 0 0; padding-left:1.2em; line-height:1.7; font-size:12px; color:var(--fm-gray); }
+/* 타임랩스 */
+.fm .tl { display:flex; flex-wrap:wrap; gap:16px; position:relative; }
+.fm .tl-map { flex:3 1 420px; min-width:0; position:relative; }
+.fm .tl-map svg { display:block; width:100%; }
+.fm .tl-side { flex:1 1 240px; min-width:0; display:flex; flex-direction:column; gap:8px; }
+.fm .tl-clock { font-family:inherit; font-weight:800; font-size:22px; font-variant-numeric:tabular-nums; line-height:1.1; color:var(--fm-navy); }
+.fm .tl-stats { display:grid; grid-template-columns:repeat(3,1fr); border-top:1px solid var(--fm-navy); border-bottom:1px solid var(--fm-navy); }
+.fm .tl-stat { padding:6px 8px; }
+.fm .tl-stat + .tl-stat { border-left:1px solid var(--fm-line); }
+.fm .tl-stat b { display:block; font-family:inherit; font-weight:800; font-size:18px; font-variant-numeric:tabular-nums; color:var(--fm-navy); }
+.fm .tl-stat span { font-size:11px; color:var(--fm-gray); }
+.fm .tl-detail { border-left:3px solid var(--fm-navy); padding:4px 10px; font-size:12px; line-height:1.55; min-height:92px; }
+.fm .tl-detail .tl-dh { font-weight:700; font-size:13px; }
+.fm .tl-detail .tl-gap { color:var(--fm-red); }
+.fm .tl-listh { font-size:12px; font-weight:700; margin-top:4px; }
+.fm .tl-list { list-style:none; margin:0; padding:0; font-size:12px; }
+.fm .tl-list li { display:flex; gap:6px; align-items:baseline; padding:4px 0; border-bottom:1px solid var(--fm-line); cursor:pointer; }
+.fm .tl-list li i { width:8px; height:8px; flex:none; }
+.fm .tl-list li span:nth-child(2) { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.fm .tl-list li b { font-weight:700; font-variant-numeric:tabular-nums; }
+.fm .tl-time { flex:1 1 100%; }
+.fm .tl-ctrl { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:4px; }
+.fm .tl-btn { font:inherit; font-size:12px; font-weight:700; padding:5px 14px; border:1px solid var(--fm-navy); background:var(--fm-navy); color:#fff; cursor:pointer; min-width:92px; }
+.fm .tl-spark { display:block; width:100%; cursor:ew-resize; touch-action:none; }
+.fm .tl-legend { position:absolute; left:0; bottom:0; font-size:11px; color:var(--fm-gray); background:var(--color-bg); border:1px solid var(--fm-line); padding:6px 8px; }
+.fm .tl-legend .tl-ramp { display:flex; height:8px; width:150px; margin:4px 0 2px; overflow:hidden; }
+.fm .tl-legend .tl-ramp span { flex:1; }
+.fm .tl-legend .tl-ends { display:flex; justify-content:space-between; width:150px; font-variant-numeric:tabular-nums; }
+.fm .tl-msg { padding:16px; color:var(--fm-gray); }
+.fm .tl-pt { cursor:pointer; }
+.fm .tl-sgg { stroke:var(--color-bg); stroke-width:0.4; }
+@media (prefers-reduced-motion: no-preference) { .fm .tl-ring { transition:none; } }
+</style>
+
+<div class="fm">
+  <header id="fm-head">
+    <h1 class="fm-title">실종경보 발령·해제 현황 대시보드</h1>
+    <p class="fm-lede" id="fm-takeaway" data-read lang="ko">수집 기간에 새로 발령된 경보 <b data-draw="t_new" data-source="kpis" data-field="new" data-row="0" class="dash-skeleton">—</b>건 중 치매 대상이 <b data-draw="t_dem" data-source="kpis" data-field="dementia_pct" data-row="0" class="dash-skeleton">—</b>%. 목록 해제까지 시간 중앙값은 지적장애 <b data-draw="t_med_id" data-source="km_tests" data-field="median_h" data-where="variable=대상 유형&amp;level=지적장애" class="dash-skeleton">—</b>시간, 치매 <b data-draw="t_med_dem" data-source="km_tests" data-field="median_h" data-where="variable=대상 유형&amp;level=치매" class="dash-skeleton">—</b>시간, 아동 <b data-draw="t_med_ch" data-source="km_tests" data-field="median_h" data-where="variable=대상 유형&amp;level=아동" class="dash-skeleton">—</b>시간.</p>
+    <p class="fm-src">출처: 경찰청 안전Dream 실종경보 API (<span data-meta="start">—</span> ~ <span data-meta="end">—</span>, 30분 간격 수집, <span data-meta="updated">—</span> 갱신), 연구자 분석. 해제 = 목록에서 사라진 시점, 시작점 = 목록 등록 시각</p>
+  </header>
+
+  <section class="fm-kpis" id="fm-kpis">
+    <div class="fm-card" id="kpi-new" data-embeddable><div class="fm-kpi-label">신규 경보</div><span class="fm-kpi-val dash-skeleton" data-draw="k_new" data-source="kpis" data-field="new" data-row="0">—</span><span class="fm-kpi-unit">건</span></div>
+    <div class="fm-card" id="kpi-resolved" data-embeddable><div class="fm-kpi-label">해제</div><span class="fm-kpi-val dash-skeleton" data-draw="k_res" data-source="kpis" data-field="resolved" data-row="0">—</span><span class="fm-kpi-unit">건</span></div>
+    <div class="fm-card" id="kpi-median" data-embeddable><div class="fm-kpi-label">해제 시간 중앙값</div><span class="fm-kpi-val dash-skeleton" data-draw="k_med" data-source="km_tests" data-field="median_h" data-where="variable=전체&amp;level=전체">—</span><span class="fm-kpi-unit">시간</span><div class="fm-muted">KM 추정</div></div>
+    <div class="fm-card" id="kpi-dementia" data-embeddable><div class="fm-kpi-label">치매 비중</div><span class="fm-kpi-val dash-skeleton" data-draw="k_dem" data-source="kpis" data-field="dementia_pct" data-row="0">—</span><span class="fm-kpi-unit">%</span></div>
+    <div class="fm-card" id="kpi-dress" data-embeddable><div class="fm-kpi-label">착의 공백</div><span class="fm-kpi-val dash-skeleton" data-draw="k_dress" data-source="kpis" data-field="dress_missing_pct" data-row="0">—</span><span class="fm-kpi-unit">%</span><div class="fm-muted">공란·'기타'</div></div>
+  </section>
+
+  <section id="timelapse" class="fm-card" data-embeddable>
+    <h2><span class="no">1</span>경보 발령·해제 타임랩스</h2>
+    <p class="fm-muted">점: 등록 시 생성, 해제 시 소멸. 위치는 발생 시군구 내 임의 지점. 점 클릭 시 인상착의 표시.</p>
+    <div class="fm-controls">
+      <div class="fm-seg" id="tl-layer" role="group" aria-label="지도 바탕">
+        <button type="button" data-layer="alerts" class="on">누적 경보 수</button>
+        <button type="button" data-layer="density">인구밀도</button>
+        <button type="button" data-layer="old">고령인구 비율</button>
+      </div>
+      <select class="dash-select" id="tl-group" aria-label="대상 유형">
+        <option value="all">전체 대상</option>
+        <option value="아동">아동</option>
+        <option value="지적장애">지적장애</option>
+        <option value="치매">치매</option>
+      </select>
+      <span class="fm-legend" style="margin:0"><span><i style="background:var(--fm-c0)"></i>아동</span><span><i style="background:var(--fm-c1)"></i>지적장애</span><span><i style="background:var(--fm-c2)"></i>치매</span></span>
+    </div>
+    <div data-draw="timelapse" data-source="alerts sgg_geo sgg_stats" style="min-height:520px">—</div>
+  </section>
+
+  <section id="who">
+    <h2><span class="no">2</span>대상 구성과 발령 시각</h2>
+    <p class="fm-muted" style="margin-bottom:12px">장기 실종자: 실종검색 목록 첫 수집 회차 중 2025년 이전 실종자.</p>
+    <div class="fm-grid2">
+      <div class="fm-card" id="card-comp" data-embeddable>
+        <h3>대상 유형 구성 (신규 경보 vs 장기 실종자)</h3>
+        <div class="fm-chart" data-draw="comp" data-source="composition" style="min-height:150px">—</div>
+      </div>
+      <div class="fm-card" id="card-heat" data-embeddable>
+        <h3>최초 관측 요일 × 시각</h3>
+        <p class="fm-muted">수집 주기상 실제 발령보다 최대 30분 지연.</p>
+        <div class="fm-chart" data-draw="dowhour" data-source="alerts">—</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="info" class="fm-card" data-embeddable>
+    <h2><span class="no">3</span>인상착의 항목별 공백률 (%)</h2>
+    <p class="fm-muted">공백 = 공란·'기타'·0.</p>
+    <div class="fm-chart" data-draw="missing" data-source="missing" style="min-height:170px">—</div>
+  </section>
+
+  <section id="km" class="fm-card" data-embeddable>
+    <h2><span class="no">4</span>목록 잔존 확률 (Kaplan-Meier)</h2>
+    <p class="fm-muted">세로축: 해당 시점까지 목록 잔존 확률. 음영: 95% CI.</p>
+    <div class="fm-controls">
+      <div class="fm-seg" id="km-var" role="group" aria-label="비교 기준">
+        <button type="button" data-var="대상 유형" class="on">대상 유형</button>
+        <button type="button" data-var="성별">성별</button>
+        <button type="button" data-var="정보 충실도">정보 충실도</button>
+        <button type="button" data-var="지역">수도권 여부</button>
+      </div>
+    </div>
+    <div class="fm-chart" data-draw="kmchart" data-source="km km_tests" style="min-height:320px">—</div>
+    <table class="fm-table" id="km-table" data-source="km_tests" data-row-key="variable,level">
+      <thead><tr><th data-field="level">집단</th><th data-field="n">n</th><th data-field="events">해제</th><th data-field="median_h">중앙값(시간)</th><th data-field="p">log-rank p</th></tr></thead>
+      <tbody data-draw="kmrows"></tbody>
+    </table>
+  </section>
+
+  <details id="fm-notes">
+    <summary>변수 정의 및 한계</summary>
+    <ul>
+      <li>분석 대상: 수집 시작(<span data-meta="start">—</span>) 이후 처음 목록에 등록된 경보. 시작 시점에 이미 있던 경보는 등록 시각을 몰라 생존분석에서 뺐고, 타임랩스에는 처음부터 보인다.</li>
+      <li>해제: 목록에서 처음 사라진 수집 시각. 보호자 요청 삭제 등 발견이 아닌 해제도 섞일 수 있다.</li>
+      <li>대상 유형: 010 아동 / 060·061·062 지적장애 / 070 치매.</li>
+      <li>위치: 발생 주소를 시군구까지 매칭해 그 안의 임의 지점에 표시. 주소가 시·시도까지만 있으면 그 범위 안, 건물명·역명만 있어 매칭이 안 된 경보는 지도에서 빠진다.</li>
+      <li>장기 실종자: 실종검색 목록 첫 수집 회차에 있던 사람 중 2025년 이전에 실종된 사람.</li>
+      <li>인구: 행정안전부 주민등록인구(2026.10.31), 시군구 경계: vuski/admdongkor(2026.10.1, 원자료 통계청 SGIS).</li>
+      <li>이 페이지는 수집이 돌 때마다(30분 간격) 자동으로 다시 계산된다. 발표 자료의 수치는 2026.12.12 0시 기준이라 다를 수 있다.</li>
+      <li>공개용으로 해제된 경보의 인상착의와 상세 주소는 지웠다.</li>
+      <li>p값은 탐색 목적이며, 표본이 작은 집단(아동 35건)은 신뢰구간이 넓다. 인과 효과가 아닌 연관이다.</li>
+    </ul>
+  </details>
+</div>
+
+<script>
+/* 공통 상태와 컨트롤: 버튼·선택은 상태만 바꾸고 해당 그림을 다시 그린다 */
+window.FM_COLORS = ['#8FAADC', '#C00000', '#10253F', '#8D8D8D', '#4A6A94'];
+window.FM = window.FM || { layer: 'alerts', group: 'all', kmVar: '대상 유형' };
+document.querySelectorAll('.fm').forEach((root) => {
+  window.FM_COLORS.slice(0, 3).forEach((c, i) => root.style.setProperty(`--fm-c${i}`, c));
+});
+document.querySelectorAll('#tl-layer button').forEach((b) => b.addEventListener('click', () => {
+  window.FM.layer = b.dataset.layer;
+  document.querySelectorAll('#tl-layer button').forEach((x) => x.classList.toggle('on', x === b));
+  dash.draw('timelapse');
+}));
+document.querySelectorAll('#tl-group').forEach((s) => s.addEventListener('change', () => {
+  window.FM.group = s.value; dash.draw('timelapse');
+}));
+document.querySelectorAll('#km-var button').forEach((b) => b.addEventListener('click', () => {
+  window.FM.kmVar = b.dataset.var;
+  document.querySelectorAll('#km-var button').forEach((x) => x.classList.toggle('on', x === b));
+  dash.draw('kmchart'); dash.draw('kmrows');
+}));
+</script>
+<script src="dash.js"></script>
+<script src="charts.js"></script>
+<script src="timelapse.js"></script>
+
+<div class="fm-foot" style="font-family:NanumSquare,sans-serif">계산사회과학입문 기말 프로젝트 · 사회학과 김효원 · 데이터: 경찰청 안전Dream 실종경보 API</div>
+</body>
+</html>
